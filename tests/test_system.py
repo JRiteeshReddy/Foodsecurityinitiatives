@@ -157,8 +157,10 @@ class FlaskApiTests(unittest.TestCase):
         self.assertIs(vercel_app, web_app.app)
         css_res = self.client.get("/static/styles.css")
         self.assertEqual(css_res.status_code, 200)
+        css_res.close()
         js_res = self.client.get("/static/app.js")
         self.assertEqual(js_res.status_code, 200)
+        js_res.close()
 
         sync_res = self.client.post(
             "/api/state/sync",

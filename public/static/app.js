@@ -1,6 +1,7 @@
 const SAFE_MIN = 0;
 const SAFE_MAX = 5;
 const RING_CIRCUMFERENCE = 2 * Math.PI * 50;
+const STORAGE_KEY = "coldguard_state_v1";
 
 let dashboardState = null;
 let currentFilter = "all";
@@ -42,7 +43,7 @@ class AlarmAudioEngine {
       osc.frequency.setValueAtTime(freq, now + idx * 0.16);
 
       gain.gain.setValueAtTime(0.001, now + idx * 0.16);
-      gain.gain.exponentialRampToValueAtTime(0.11, now + idx * 0.16 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.1, now + idx * 0.16 + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.14);
 
       osc.connect(gain);
@@ -61,7 +62,7 @@ class AlarmAudioEngine {
       if (this.enabled && this.isPlaying) {
         this.playToneBurst(urgent);
       }
-    }, 2400);
+    }, 2600);
     updateAlarmButtons();
   }
 
@@ -93,11 +94,11 @@ function updateAlarmButtons() {
   const silenceBtn = document.getElementById("silenceBtn");
 
   if (alarmAudio.enabled) {
-    label.textContent = "Alarm Sound: ON";
+    label.textContent = "Sound: ON";
     dot.classList.remove("muted");
     toggleBtn.setAttribute("aria-pressed", "true");
   } else {
-    label.textContent = "Alarm Sound: MUTED";
+    label.textContent = "Sound: MUTED";
     dot.classList.add("muted");
     toggleBtn.setAttribute("aria-pressed", "false");
   }
@@ -109,12 +110,6 @@ function updateAlarmButtons() {
     dot.classList.remove("ringing");
     silenceBtn.classList.add("hidden");
   }
-}
-
-function highlightWorkflowStep(stepNumber) {
-  document.querySelectorAll(".workflow-step").forEach((el) => {
-    el.classList.toggle("active", Number(el.dataset.step) === stepNumber);
-  });
 }
 
 function computeClientPreview(expiryStr, tempVal) {
@@ -141,8 +136,8 @@ function computeClientPreview(expiryStr, tempVal) {
 
   const danger = daysLeft < 0 ? 100 : Math.min(100, Math.round(tempRisk + expiryRisk));
   const safety = 100 - danger;
-  const tag = danger >= 60 ? "CRITICAL / UNSAFE" : danger >= 25 ? "WARNING" : "SAFE";
-  return { danger, safety, label: `${tag} (${safety}% safe / ${danger}% danger)` };
+  const tag = danger >= 60 ? "DANGER" : danger >= 25 ? "WARNING" : "SAFE";
+  return { danger, safety, label: `${tag} · ${safety}% safe` };
 }
 
 function updateLivePreview() {
@@ -173,14 +168,11 @@ function renderSummary(data) {
   const unsafePct = s.unsafe_items_pct;
 
   document.getElementById("safeItemsPct").textContent = `${safePct}%`;
-  document.getElementById("legendSafePct").textContent = `${safePct}%`;
-  document.getElementById("legendUnsafePct").textContent = `${unsafePct}%`;
   document.getElementById("barSafe").style.width = `${safePct}%`;
   document.getElementById("barUnsafe").style.width = `${unsafePct}%`;
 
   const ring = document.getElementById("safetyRing");
-  const offset = RING_CIRCUMFERENCE * (1 - safePct / 100);
-  ring.style.strokeDashoffset = offset;
+  ring.style.strokeDashoffset = RING_CIRCUMFERENCE * (1 - safePct / 100);
   ring.style.stroke =
     s.overall_level === "danger"
       ? "var(--danger)"
@@ -192,22 +184,36 @@ function renderSummary(data) {
   badge.className = `pill pill-${s.overall_level}`;
   badge.textContent =
     s.overall_level === "danger"
-      ? "CRITICAL ALERT — ACTION REQUIRED"
+      ? "UNSAFE ITEMS"
       : s.overall_level === "warning"
-      ? "WARNING — CHECK CONDITIONS"
-      : "ALL SYSTEMS SAFE";
+      ? "NEEDS ATTENTION"
+      : "ALL SAFE";
 
   document.getElementById("safetySummaryLine").textContent =
-    `${s.safe_count} of ${s.total_items} items safe • ${unsafePct}% at-risk or unsafe`;
+    `${s.safe_count} of ${s.total_items} items safe • Avg safety score: ${s.avg_safety_pct}%`;
 
-  document.getElementById("avgSafetyPct").textContent = `${s.avg_safety_pct}%`;
-  document.getElementById("avgDangerPct").textContent = `${s.avg_danger_pct}%`;
   document.getElementById("safeCount").textContent = s.safe_count;
   document.getElementById("warningCount").textContent = s.warning_count;
   document.getElementById("dangerCount").textContent = s.danger_count;
-
   document.getElementById("rescuedCount").textContent = s.rescued.count;
-  document.getElementById("rescuedQty").textContent = s.rescued.total_quantity;
+  document.getElementById("rescuedQty").textContent = `${s.rescued.total_quantity} units`;
+
+  // Update filter tab counts
+  const counts = { all: s.total_items, safe: s.safe_count, warning: s.warning_count, danger: s.danger_count };
+  document.querySelectorAll(".filter-btn").forEach((btn) => {
+    const key = btn.dataset.filter;
+    const labelMap = { all: "All", safe: "Safe", warning: "Warning", danger: "Danger" };
+    btn.textContent = `${labelMap[key]} (${counts[key]})`;
+  });
+}
+
+async function setUnitTemperature(unitId, nextTemp) {
+  const clamped = Math.max(-5, Math.min(15, Math.round(nextTemp * 2) / 2));
+  const updated = await apiRequest(`/api/units/${unitId}/temperature`, {
+    method: "PATCH",
+    body: JSON.stringify({ temperature: clamped, sync_items: true }),
+  });
+  applyDashboard(updated);
 }
 
 function renderUnits(data) {
@@ -218,41 +224,32 @@ function renderUnits(data) {
   grid.innerHTML = data.units
     .map((u) => {
       const tempColor = u.temp_unsafe ? "var(--danger)" : "var(--safe)";
+      const shortName = u.name.split("—")[0].trim();
+      const subtitle = u.name.includes("—") ? u.name.split("—")[1].trim() : u.location;
       return `
       <article class="unit-card level-${escapeHtml(u.level)}">
-        <div class="unit-head">
-          <div>
-            <h3>${escapeHtml(u.name)}</h3>
-            <div class="unit-loc">${escapeHtml(u.location)} • ${u.item_count} item(s)</div>
-          </div>
-          <span class="pill pill-${escapeHtml(u.level)}">${u.danger_pct}% DANGER</span>
+        <div class="unit-top">
+          <span class="unit-name">${escapeHtml(shortName)}</span>
+          <span class="pill pill-${escapeHtml(u.level)}">${u.danger_pct}% Risk</span>
         </div>
-
-        <div class="unit-metrics">
-          <div class="unit-temp" style="color:${tempColor}">${u.temperature.toFixed(1)}°C</div>
-          <div class="unit-risk-scores">
-            <div><strong>${u.safety_pct}%</strong> Safe</div>
-            <div style="color:var(--text-muted)">Safe range: 0–5°C</div>
+        <div class="unit-meta">${escapeHtml(subtitle)} • ${u.item_count} item(s)</div>
+        <div class="unit-temp-row">
+          <span class="unit-temp" style="color:${tempColor}">${u.temperature.toFixed(1)}°C</span>
+          <div class="unit-steppers">
+            <button class="btn btn-xs btn-outline" type="button" data-step-unit="${escapeHtml(u.id)}" data-delta="-1" aria-label="Cool ${escapeHtml(shortName)}">-1°</button>
+            <button class="btn btn-xs btn-outline" type="button" data-step-unit="${escapeHtml(u.id)}" data-delta="1" aria-label="Warm ${escapeHtml(shortName)}">+1°</button>
           </div>
         </div>
-
-        <div class="meter-track">
-          <div class="meter-fill meter-${escapeHtml(u.level)}" style="width:${u.danger_pct}%"></div>
-        </div>
-
-        <div class="unit-slider-row">
-          <span>-5°C</span>
-          <input
-            type="range"
-            min="-5"
-            max="15"
-            step="0.5"
-            value="${u.temperature}"
-            aria-label="Set temperature for ${escapeHtml(u.name)}"
-            data-unit-slider="${escapeHtml(u.id)}"
-          />
-          <span>15°C</span>
-        </div>
+        <input
+          class="unit-slider"
+          type="range"
+          min="-5"
+          max="15"
+          step="0.5"
+          value="${u.temperature}"
+          aria-label="Set temperature for ${escapeHtml(u.name)}"
+          data-unit-slider="${escapeHtml(u.id)}"
+        />
       </article>
     `;
     })
@@ -266,6 +263,15 @@ function renderUnits(data) {
     select.value = previousUnitSelection;
   }
 
+  grid.querySelectorAll("[data-step-unit]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      alarmAudio.ensureContext();
+      const unit = data.units.find((u) => u.id === btn.dataset.stepUnit);
+      if (!unit) return;
+      await setUnitTemperature(unit.id, unit.temperature + Number(btn.dataset.delta));
+    });
+  });
+
   grid.querySelectorAll("input[data-unit-slider]").forEach((slider) => {
     slider.addEventListener("input", (e) => {
       const card = e.target.closest(".unit-card");
@@ -277,27 +283,17 @@ function renderUnits(data) {
 
     slider.addEventListener("change", async (e) => {
       alarmAudio.ensureContext();
-      const unitId = e.target.dataset.unitSlider;
-      const val = parseFloat(e.target.value);
-      try {
-        const updated = await apiRequest(`/api/units/${unitId}/temperature`, {
-          method: "PATCH",
-          body: JSON.stringify({ temperature: val, sync_items: true }),
-        });
-        applyDashboard(updated, 4);
-      } catch (err) {
-        console.error(err);
-      }
+      await setUnitTemperature(e.target.dataset.unitSlider, parseFloat(e.target.value));
     });
   });
 }
 
 function renderTable(data) {
-  const unitMap = Object.fromEntries(data.units.map((u) => [u.id, u.name]));
+  const unitMap = Object.fromEntries(data.units.map((u) => [u.id, u.name.split("—")[0].trim()]));
+  const rank = { danger: 0, warning: 1, safe: 2 };
+  const sorted = [...data.items].sort((a, b) => (rank[a.level] ?? 9) - (rank[b.level] ?? 9));
   const items =
-    currentFilter === "all"
-      ? data.items
-      : data.items.filter((i) => i.level === currentFilter);
+    currentFilter === "all" ? sorted : sorted.filter((i) => i.level === currentFilter);
 
   const tbody = document.getElementById("inventoryBody");
   const emptyState = document.getElementById("emptyState");
@@ -313,48 +309,41 @@ function renderTable(data) {
     .map((item) => {
       const unitName = unitMap[item.unit_id] || item.unit_id;
       const canRescue = item.level !== "safe" && item.days_left >= 0;
+      const tempNote = item.temp_unsafe ? "Unsafe (0–5°C)" : "Safe";
       return `
       <tr class="row-${escapeHtml(item.level)}">
         <td>
           <div class="food-title">${escapeHtml(item.name)}</div>
-          <div class="food-qty">${item.quantity} ${escapeHtml(item.unit)}</div>
+          <div class="sub-text">${item.quantity} ${escapeHtml(item.unit)}</div>
         </td>
         <td>${escapeHtml(unitName)}</td>
         <td>
           <strong style="color:${item.temp_unsafe ? "var(--danger)" : "var(--safe)"}">${item.temperature.toFixed(1)}°C</strong>
-          <div class="food-qty">${escapeHtml(item.temp_issue)}</div>
+          <div class="sub-text">${tempNote}</div>
         </td>
         <td>
-          <div>${escapeHtml(item.expiry)}</div>
-          <div class="food-qty" style="color:${item.days_left <= 3 ? "var(--danger)" : "var(--text-muted)"}">
-            ${escapeHtml(item.expiry_label)}
-          </div>
-        </td>
-        <td class="score-cell">
-          <div class="score-labels">
-            <span><strong>${item.safety_pct}%</strong> Safe</span>
-            <span><strong>${item.danger_pct}%</strong> Risk</span>
-          </div>
-          <div class="meter-track" style="margin-bottom:0">
-            <div class="meter-fill meter-${escapeHtml(item.level)}" style="width:${item.danger_pct}%"></div>
-          </div>
+          <div>${escapeHtml(item.expiry_label)}</div>
+          <div class="sub-text">${escapeHtml(item.expiry)}</div>
         </td>
         <td>
-          <span class="pill pill-${escapeHtml(item.level)}">${escapeHtml(item.status_text)}</span>
+          <div><strong>${item.safety_pct}%</strong> Safe <span class="sub-text">(${item.danger_pct}% risk)</span></div>
+          <div class="meter-track">
+            <div class="meter-fill meter-${escapeHtml(item.level)}" style="width:${item.safety_pct}%"></div>
+          </div>
         </td>
         <td>
           <div class="action-group">
             ${
               canRescue
-                ? `<button class="btn btn-xs btn-subtle" type="button" data-rescue="${escapeHtml(item.id)}" title="Redistribute to food bank before spoilage">Rescue</button>`
+                ? `<button class="btn btn-xs btn-subtle" type="button" data-rescue="${escapeHtml(item.id)}" title="Redistribute before spoilage">Rescue</button>`
                 : ""
             }
             ${
               item.temp_unsafe
-                ? `<button class="btn btn-xs btn-outline" type="button" data-cool="${escapeHtml(item.id)}" title="Restore item to 3.0°C">Cool to 3°C</button>`
+                ? `<button class="btn btn-xs btn-outline" type="button" data-cool="${escapeHtml(item.id)}" title="Reset item temperature to 3.0°C">Cool to 3°C</button>`
                 : ""
             }
-            <button class="btn btn-xs btn-danger-soft" type="button" data-delete="${escapeHtml(item.id)}">Remove</button>
+            <button class="btn btn-xs btn-danger-soft" type="button" data-delete="${escapeHtml(item.id)}">Delete</button>
           </div>
         </td>
       </tr>
@@ -366,7 +355,7 @@ function renderTable(data) {
     btn.addEventListener("click", async () => {
       alarmAudio.ensureContext();
       const updated = await apiRequest(`/api/items/${btn.dataset.delete}`, { method: "DELETE" });
-      applyDashboard(updated, 3);
+      applyDashboard(updated);
     });
   });
 
@@ -374,7 +363,7 @@ function renderTable(data) {
     btn.addEventListener("click", async () => {
       alarmAudio.ensureContext();
       const updated = await apiRequest(`/api/items/${btn.dataset.rescue}/rescue`, { method: "POST" });
-      applyDashboard(updated, 4);
+      applyDashboard(updated);
     });
   });
 
@@ -385,22 +374,30 @@ function renderTable(data) {
         method: "PATCH",
         body: JSON.stringify({ temperature: 3.0 }),
       });
-      applyDashboard(updated, 2);
+      applyDashboard(updated);
     });
   });
 }
 
 function renderAlertsAndAlarm(data) {
-  const banner = document.getElementById("alertBanner");
-  const list = document.getElementById("alertList");
+  const card = document.getElementById("alertsCard");
+  const badge = document.getElementById("alertStatusBadge");
   const headline = document.getElementById("alertHeadline");
+  const list = document.getElementById("alertList");
+  const cardSilenceBtn = document.getElementById("bannerSilenceBtn");
 
   const alerts = data.alerts || [];
   const signature = alerts.map((a) => `${a.severity}:${a.message}`).join("|");
 
+  card.classList.remove("state-warning", "state-danger");
+
   if (!alerts.length) {
-    banner.classList.add("hidden");
-    list.innerHTML = "";
+    badge.className = "pill pill-safe";
+    badge.textContent = "NO ALERTS";
+    headline.textContent = "All cold storage conditions look good";
+    list.innerHTML =
+      '<li class="alert-empty">All items are inside the 0–5°C safe range and not near expiry.</li>';
+    cardSilenceBtn.classList.add("hidden");
     lastAlertSignature = "";
     alarmSilenced = false;
     alarmAudio.stopLoop();
@@ -408,16 +405,16 @@ function renderAlertsAndAlarm(data) {
   }
 
   const hasDanger = alerts.some((a) => a.severity === "danger");
-  headline.textContent = hasDanger
-    ? `CRITICAL ALARM: ${alerts.length} food safety issue(s) require immediate attention!`
-    : `WARNING: ${alerts.length} cold storage condition(s) need attention!`;
+  card.classList.add(hasDanger ? "state-danger" : "state-warning");
+  badge.className = `pill ${hasDanger ? "pill-danger" : "pill-warning"}`;
+  badge.textContent = hasDanger ? "ALARM ACTIVE" : "WARNING";
+  headline.textContent = `${alerts.length} food safety issue(s) detected`;
 
-  list.innerHTML = alerts
-    .slice(0, 5)
-    .map((a) => `<li>${escapeHtml(a.message)}</li>`)
-    .join("") + (alerts.length > 5 ? `<li>...and ${alerts.length - 5} more alert(s)</li>` : "");
-
-  banner.classList.remove("hidden");
+  list.innerHTML =
+    alerts
+      .slice(0, 4)
+      .map((a) => `<li>${escapeHtml(a.message)}</li>`)
+      .join("") + (alerts.length > 4 ? `<li class="sub-text">+${alerts.length - 4} more alert(s)</li>` : "");
 
   if (signature !== lastAlertSignature) {
     alarmSilenced = false;
@@ -426,12 +423,12 @@ function renderAlertsAndAlarm(data) {
 
   if (!alarmSilenced && alarmAudio.enabled) {
     alarmAudio.startLoop(hasDanger);
+    cardSilenceBtn.classList.remove("hidden");
   } else {
     alarmAudio.stopLoop();
+    cardSilenceBtn.classList.add("hidden");
   }
 }
-
-const STORAGE_KEY = "coldguard_state_v1";
 
 function saveClientCache(data) {
   if (!data || !data.is_ephemeral || !data.raw_state) return;
@@ -440,10 +437,9 @@ function saveClientCache(data) {
   } catch (_) {}
 }
 
-function applyDashboard(data, activeStep = 4) {
+function applyDashboard(data) {
   dashboardState = data;
   saveClientCache(data);
-  highlightWorkflowStep(activeStep);
   renderSummary(data);
   renderUnits(data);
   renderTable(data);
@@ -456,10 +452,21 @@ async function init() {
   document.getElementById("foodExpiry").value = defaultExpiry.toISOString().slice(0, 10);
   updateLivePreview();
 
-  // Unlock browser Web Audio on the first user gesture
   const unlock = () => alarmAudio.ensureContext();
   window.addEventListener("pointerdown", unlock, { once: true });
   window.addEventListener("keydown", unlock, { once: true });
+
+  // How It Works modal
+  const howModal = document.getElementById("howModal");
+  document.getElementById("howItWorksBtn").addEventListener("click", () => {
+    howModal.classList.remove("hidden");
+  });
+  document.getElementById("closeHowModal").addEventListener("click", () => {
+    howModal.classList.add("hidden");
+  });
+  howModal.addEventListener("click", (e) => {
+    if (e.target === howModal) howModal.classList.add("hidden");
+  });
 
   document.getElementById("foodExpiry").addEventListener("input", updateLivePreview);
   document.getElementById("foodTemp").addEventListener("input", updateLivePreview);
@@ -494,7 +501,7 @@ async function init() {
         body: JSON.stringify(payload),
       });
       document.getElementById("foodName").value = "";
-      applyDashboard(updated, 4);
+      applyDashboard(updated);
     } catch (err) {
       errorBox.textContent = err.message;
       errorBox.classList.remove("hidden");
@@ -517,7 +524,7 @@ async function init() {
         method: "POST",
         body: JSON.stringify({ mode: btn.dataset.demo }),
       });
-      applyDashboard(updated, 4);
+      applyDashboard(updated);
     });
   });
 
@@ -536,6 +543,7 @@ async function init() {
   const silenceHandler = () => {
     alarmSilenced = true;
     alarmAudio.stopLoop();
+    document.getElementById("bannerSilenceBtn").classList.add("hidden");
   };
   document.getElementById("silenceBtn").addEventListener("click", silenceHandler);
   document.getElementById("bannerSilenceBtn").addEventListener("click", silenceHandler);
@@ -561,7 +569,7 @@ async function init() {
       }
     } catch (_) {}
   }
-  applyDashboard(initial, 1);
+  applyDashboard(initial);
 }
 
 init().catch((err) => console.error("Failed to initialize ColdGuard:", err));

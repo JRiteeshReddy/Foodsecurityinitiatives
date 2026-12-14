@@ -3,93 +3,49 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ColdGuard — Food Security &amp; Cold Storage Monitor</title>
+  <title>ColdGuard — Food Safety &amp; Cold Storage</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
 </head>
 <body>
-  <!-- Sticky Top Bar -->
+  <!-- Clean Top Header -->
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="brand">
         <div class="brand-badge">0–5°C</div>
         <div>
-          <h1>ColdGuard <span class="brand-sub">Food Security &amp; Cold Storage System</span></h1>
-          <p class="brand-meta">Real-time spoilage risk scoring, chamber monitoring &amp; surplus rescue</p>
+          <h1>ColdGuard</h1>
+          <p class="brand-meta">Cold Storage &amp; Food Safety Monitor</p>
         </div>
       </div>
 
       <div class="topbar-actions">
-        <div class="alarm-controls" role="group" aria-label="Sound alarm controls">
-          <button id="toggleAlarmBtn" class="btn btn-outline" type="button">
-            <span id="alarmDot" class="status-dot"></span>
-            <span id="alarmLabel">Alarm Sound: ON</span>
-          </button>
-          <button id="silenceBtn" class="btn btn-warning hidden" type="button">Silence Alarm</button>
-          <button id="testAlarmBtn" class="btn btn-subtle" type="button">Test Sound</button>
+        <button id="howItWorksBtn" class="btn btn-ghost" type="button">How it works</button>
+
+        <div class="segmented" role="group" aria-label="Demo presets">
+          <button class="seg-btn" type="button" data-demo="safe" title="Set all storage units and food to safe conditions">All Safe</button>
+          <button class="seg-btn" type="button" data-demo="mixed" title="Load sample mixed inventory">Sample</button>
+          <button class="seg-btn seg-danger" type="button" data-demo="outage" title="Simulate a cooling failure">Outage</button>
         </div>
 
-        <div class="demo-controls">
-          <button class="btn btn-subtle" type="button" data-demo="safe">All Safe</button>
-          <button class="btn btn-subtle" type="button" data-demo="mixed">Mixed Demo</button>
-          <button class="btn btn-danger-soft" type="button" data-demo="outage">Simulate Outage</button>
+        <div class="alarm-group">
+          <button id="toggleAlarmBtn" class="btn btn-outline" type="button" aria-pressed="true">
+            <span id="alarmDot" class="status-dot"></span>
+            <span id="alarmLabel">Sound: ON</span>
+          </button>
+          <button id="silenceBtn" class="btn btn-danger hidden" type="button">Silence Alarm</button>
+          <button id="testAlarmBtn" class="btn btn-subtle" type="button" title="Play a test alarm beep">Test</button>
         </div>
       </div>
     </div>
   </header>
 
-  <!-- Active Alarm Banner -->
-  <section id="alertBanner" class="alert-banner hidden" aria-live="assertive">
-    <div class="container alert-banner-inner">
-      <div class="alert-banner-left">
-        <span class="alarm-pulse">ALARM</span>
-        <div>
-          <strong id="alertHeadline">Unsafe cold storage condition detected!</strong>
-          <ul id="alertList" class="alert-list"></ul>
-        </div>
-      </div>
-      <div class="alert-banner-actions">
-        <button id="bannerSilenceBtn" class="btn btn-light" type="button">Acknowledge &amp; Silence</button>
-      </div>
-    </div>
-  </section>
-
   <main class="container main-content">
-    <!-- How the System Works Strip (matches presentation flow) -->
-    <section class="card workflow-card" aria-label="How the System Works">
-      <div class="section-header">
-        <h2><span class="section-num">02</span> How the System Works</h2>
-        <span class="pill pill-neutral">Safe Range: 0°C – 5°C</span>
-      </div>
-      <div class="workflow-grid">
-        <div class="workflow-step" data-step="1">
-          <div class="step-num">1</div>
-          <h3>Record food</h3>
-          <p>Name, quantity, unit, expiry date and storage temperature.</p>
-        </div>
-        <div class="workflow-step" data-step="2">
-          <div class="step-num">2</div>
-          <h3>Check conditions</h3>
-          <p>Temperature vs the safe 0–5°C range, and days left to expiry.</p>
-        </div>
-        <div class="workflow-step" data-step="3">
-          <div class="step-num">3</div>
-          <h3>Calculate danger %</h3>
-          <p>A 0–100% risk score for each item and each cold storage unit.</p>
-        </div>
-        <div class="workflow-step" data-step="4">
-          <div class="step-num">4</div>
-          <h3>Show &amp; alert</h3>
-          <p>Colour-coded dashboard and a sound alarm when food is unsafe.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Overall Food Safety % & Security Summary -->
-    <section class="summary-grid" aria-label="Food safety summary">
-      <article class="card metric-card safety-hero" id="safetyHeroCard">
+    <!-- Top Overview Row: 1 Clear Safety % Card + Live Alerts Panel -->
+    <section class="overview-grid" aria-label="Food safety overview">
+      <article class="card safety-card" id="safetyHeroCard">
         <div class="ring-wrap">
           <svg class="progress-ring" viewBox="0 0 120 120" aria-hidden="true">
             <circle class="ring-bg" cx="60" cy="60" r="50" />
@@ -97,67 +53,56 @@
           </svg>
           <div class="ring-center">
             <span id="safeItemsPct" class="ring-value">100%</span>
-            <span class="ring-caption">Food Safe</span>
+            <span class="ring-caption">Safe</span>
           </div>
         </div>
-        <div class="safety-hero-text">
-          <div class="pill-row">
-            <span id="overallBadge" class="pill pill-safe">ALL SYSTEMS SAFE</span>
+
+        <div class="safety-info">
+          <div class="safety-title-row">
+            <h2>Food Safety Status</h2>
+            <span id="overallBadge" class="pill pill-safe">ALL SAFE</span>
           </div>
-          <h2>Inventory Safety Share</h2>
-          <p id="safetySummaryLine">0 of 0 items safe • 0% at-risk or unsafe</p>
-          <div class="dual-bar" aria-label="Safe vs unsafe food percentage bar">
+          <p id="safetySummaryLine" class="safety-sub">0 of 0 items are safe to store and distribute</p>
+
+          <div class="dual-bar" aria-label="Safe vs unsafe food percentage">
             <div id="barSafe" class="dual-bar-safe" style="width: 100%"></div>
             <div id="barUnsafe" class="dual-bar-unsafe" style="width: 0%"></div>
           </div>
-          <div class="dual-bar-legend">
-            <span><strong id="legendSafePct">100%</strong> Safe</span>
-            <span><strong id="legendUnsafePct">0%</strong> Unsafe / At-Risk</span>
+
+          <div class="status-chips">
+            <span class="chip chip-safe"><strong id="safeCount">0</strong> Safe</span>
+            <span class="chip chip-warning"><strong id="warningCount">0</strong> Warning</span>
+            <span class="chip chip-danger"><strong id="dangerCount">0</strong> Danger</span>
+            <span class="chip chip-neutral" title="Batches redistributed to food banks before spoiling">
+              Rescued: <strong id="rescuedCount">0</strong> (<span id="rescuedQty">0</span>)
+            </span>
           </div>
         </div>
       </article>
 
-      <article class="card metric-card">
-        <span class="metric-label">Average Safety Score</span>
-        <div class="metric-big" id="avgSafetyPct">100%</div>
-        <p class="metric-sub">Average Danger Score: <strong id="avgDangerPct">0%</strong></p>
-        <div class="mini-counts">
-          <span class="count-chip chip-safe"><strong id="safeCount">0</strong> Safe</span>
-          <span class="count-chip chip-warning"><strong id="warningCount">0</strong> Warning</span>
-          <span class="count-chip chip-danger"><strong id="dangerCount">0</strong> Danger</span>
+      <article class="card alerts-card" id="alertsCard" aria-live="polite">
+        <div class="alerts-head">
+          <div class="alerts-title-wrap">
+            <span id="alertStatusBadge" class="pill pill-safe">NO ALERTS</span>
+            <h2 id="alertHeadline">All cold storage conditions look good</h2>
+          </div>
+          <button id="bannerSilenceBtn" class="btn btn-xs btn-danger hidden" type="button">Silence</button>
         </div>
-      </article>
-
-      <article class="card metric-card">
-        <span class="metric-label">Food Security Impact</span>
-        <div class="metric-big" id="rescuedCount">0</div>
-        <p class="metric-sub">
-          Batches rescued before spoilage (<strong id="rescuedQty">0</strong> units redistributed)
-        </p>
-        <div id="rescueHint" class="rescue-hint">
-          Use <strong>Rescue</strong> on warning items to prevent post-harvest waste.
-        </div>
+        <ul id="alertList" class="alert-list">
+          <li class="alert-empty">All items are inside the 0–5°C safe range and not near expiry.</li>
+        </ul>
       </article>
     </section>
 
-    <!-- Cold Storage Units -->
-    <section class="section-block">
-      <div class="section-header">
-        <div>
-          <h2>Cold Storage Units (Live Chamber Risk)</h2>
-          <p class="section-sub">Adjust any chamber temperature slider to test live 0–5°C alarm thresholds.</p>
-        </div>
-      </div>
-      <div id="unitsGrid" class="units-grid"></div>
-    </section>
-
-    <!-- Main Workspace: Add Form + Inventory Table -->
+    <!-- Main Workspace: Add Food (Left) + Units & Inventory (Right) -->
     <section class="workspace-grid">
-      <!-- Record Food Form -->
+      <!-- Left: Add Food Item -->
       <aside class="card form-card">
-        <div class="section-header">
-          <h2>1. Record Food Item</h2>
+        <div class="card-head">
+          <h2>Add Food Item</h2>
+          <span class="hint-tag">Safe: 0–5°C</span>
         </div>
+
         <form id="addItemForm" class="food-form">
           <label>
             Food Name
@@ -190,58 +135,104 @@
               <input type="date" id="foodExpiry" required />
             </label>
             <label>
-              Storage Temp (°C)
+              Temperature (°C)
               <input type="number" id="foodTemp" step="0.5" value="3.0" required />
             </label>
           </div>
 
           <div id="livePreview" class="live-preview">
-            <span>Preview Risk: <strong id="previewText">Safe (0% danger / 100% safe)</strong></span>
+            <span class="preview-label">Estimated condition</span>
+            <strong id="previewText">SAFE · 100% safe</strong>
           </div>
 
           <div id="formError" class="form-error hidden"></div>
 
-          <button type="submit" class="btn btn-primary btn-full">Add Food &amp; Run Safety Check</button>
+          <button type="submit" class="btn btn-primary btn-full">+ Add Food to Storage</button>
         </form>
       </aside>
 
-      <!-- Colour-Coded Inventory Table -->
-      <section class="card table-card">
-        <div class="section-header">
-          <div>
-            <h2>Stored Food Inventory</h2>
-            <p class="section-sub">Colour-coded by combined temperature (0–5°C) and expiry risk score.</p>
+      <!-- Right: Storage Units + Food Inventory -->
+      <div class="right-column">
+        <!-- Cold Storage Units -->
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>Cold Storage Units</h2>
+              <p class="card-sub">Adjust a chamber's temperature to test 0–5°C alerts and unit risk %</p>
+            </div>
           </div>
-          <div class="filter-pills" role="group" aria-label="Filter items by safety status">
-            <button class="filter-btn active" data-filter="all" type="button">All</button>
-            <button class="filter-btn" data-filter="safe" type="button">Safe</button>
-            <button class="filter-btn" data-filter="warning" type="button">Warning</button>
-            <button class="filter-btn" data-filter="danger" type="button">Danger</button>
-          </div>
-        </div>
+          <div id="unitsGrid" class="units-grid"></div>
+        </section>
 
-        <div class="table-wrap">
-          <table class="inventory-table">
-            <thead>
-              <tr>
-                <th>Food Item</th>
-                <th>Storage Unit</th>
-                <th>Temp (0–5°C)</th>
-                <th>Expiry</th>
-                <th>Safety % / Danger %</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody id="inventoryBody"></tbody>
-          </table>
-          <div id="emptyState" class="empty-state hidden">
-            No food items match this view. Record an item on the left or load a demo scenario.
+        <!-- Food Inventory Table -->
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>Stored Food</h2>
+              <p class="card-sub">Sorted by urgency — unsafe and near-expiry items appear first</p>
+            </div>
+            <div class="filter-pills" role="group" aria-label="Filter items by status">
+              <button class="filter-btn active" data-filter="all" type="button">All</button>
+              <button class="filter-btn" data-filter="safe" type="button">Safe</button>
+              <button class="filter-btn" data-filter="warning" type="button">Warning</button>
+              <button class="filter-btn" data-filter="danger" type="button">Danger</button>
+            </div>
           </div>
-        </div>
-      </section>
+
+          <div class="table-wrap">
+            <table class="inventory-table">
+              <thead>
+                <tr>
+                  <th>Food</th>
+                  <th>Unit</th>
+                  <th>Temp</th>
+                  <th>Expiry</th>
+                  <th>Safety</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="inventoryBody"></tbody>
+            </table>
+            <div id="emptyState" class="empty-state hidden">
+              No food items match this filter. Add an item on the left or try a demo preset.
+            </div>
+          </div>
+        </section>
+      </div>
     </section>
   </main>
+
+  <!-- Clean Modal for "How the System Works" (4-step academic view) -->
+  <div id="howModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="howModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="howModalTitle"><span class="accent-num">02</span> How the System Works</h2>
+        <button id="closeHowModal" class="btn btn-xs btn-subtle" type="button">Close</button>
+      </div>
+      <div class="workflow-grid">
+        <div class="workflow-step">
+          <div class="step-num">1</div>
+          <h3>Record food</h3>
+          <p>Name, quantity, unit, expiry date and storage temperature.</p>
+        </div>
+        <div class="workflow-step">
+          <div class="step-num">2</div>
+          <h3>Check conditions</h3>
+          <p>Temperature vs the safe 0–5°C range, and days left to expiry.</p>
+        </div>
+        <div class="workflow-step">
+          <div class="step-num">3</div>
+          <h3>Calculate danger %</h3>
+          <p>A 0–100% risk score for each item and each cold storage unit.</p>
+        </div>
+        <div class="workflow-step">
+          <div class="step-num">4</div>
+          <h3>Show &amp; alert</h3>
+          <p>Colour-coded dashboard and a sound alarm when food is unsafe.</p>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
