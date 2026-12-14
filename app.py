@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import uuid
 from datetime import date, timedelta
 from pathlib import Path
@@ -13,9 +15,19 @@ from flask import Flask, jsonify, render_template, request
 from safety import evaluate_dashboard
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_FILE = BASE_DIR / "data" / "inventory.json"
+IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+DATA_FILE = (
+    Path(tempfile.gettempdir()) / "coldguard_inventory.json"
+    if IS_VERCEL
+    else BASE_DIR / "data" / "inventory.json"
+)
 
-app = Flask(__name__)
+app = Flask(
+    __name__,
+    template_folder=str(BASE_DIR / "templates"),
+    static_folder=str(BASE_DIR / "public" / "static"),
+    static_url_path="/static",
+)
 
 
 def default_units() -> list[dict[str, Any]]:
@@ -97,11 +109,18 @@ def save_state(state: dict[str, Any]) -> None:
 
 
 def dashboard_response(state: dict[str, Any]) -> dict[str, Any]:
-    return evaluate_dashboard(
+    result = evaluate_dashboard(
         raw_items=state["items"],
         raw_units=state["units"],
         rescued_stats=state["rescued"],
     )
+    result["is_ephemeral"] = IS_VERCEL
+    result["raw_state"] = {
+        "units": state["units"],
+        "items": state["items"],
+        "rescued": state["rescued"],
+    }
+    return result
 
 
 @app.route("/")
@@ -273,6 +292,24 @@ def reset_demo():
         "units": units,
         "items": items,
         "rescued": {"count": 0, "total_quantity": 0.0, "history": []},
+    }
+    save_state(state)
+    return jsonify(dashboard_response(state))
+
+
+@app.route("/api/state/sync", methods=["POST"])
+def sync_state():
+    """Hydrate ephemeral serverless storage from client state after cold starts."""
+    payload = request.get_json(silent=True) or {}
+    units = payload.get("units")
+    items = payload.get("items")
+    rescued = payload.get("rescued")
+    if not isinstance(units, list) or not isinstance(items, list):
+        return jsonify({"error": "Invalid state payload."}), 400
+    state = {
+        "units": units or default_units(),
+        "items": items,
+        "rescued": rescued if isinstance(rescued, dict) else {"count": 0, "total_quantity": 0.0, "history": []},
     }
     save_state(state)
     return jsonify(dashboard_response(state))

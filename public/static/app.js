@@ -431,8 +431,18 @@ function renderAlertsAndAlarm(data) {
   }
 }
 
+const STORAGE_KEY = "coldguard_state_v1";
+
+function saveClientCache(data) {
+  if (!data || !data.is_ephemeral || !data.raw_state) return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data.raw_state));
+  } catch (_) {}
+}
+
 function applyDashboard(data, activeStep = 4) {
   dashboardState = data;
+  saveClientCache(data);
   highlightWorkflowStep(activeStep);
   renderSummary(data);
   renderUnits(data);
@@ -539,7 +549,18 @@ async function init() {
     updateAlarmButtons();
   });
 
-  const initial = await apiRequest("/api/dashboard");
+  let initial = await apiRequest("/api/dashboard");
+  if (initial.is_ephemeral) {
+    try {
+      const cached = localStorage.getItem(STORAGE_KEY);
+      if (cached) {
+        initial = await apiRequest("/api/state/sync", {
+          method: "POST",
+          body: cached,
+        });
+      }
+    } catch (_) {}
+  }
   applyDashboard(initial, 1);
 }
 

@@ -151,6 +151,41 @@ class FlaskApiTests(unittest.TestCase):
         self.assertEqual(unit_a["level"], "danger")
         self.assertTrue(unit_res.get_json()["summary"]["has_alarm"])
 
+    def test_static_assets_state_sync_and_vercel_entrypoint(self) -> None:
+        from api.index import app as vercel_app
+
+        self.assertIs(vercel_app, web_app.app)
+        css_res = self.client.get("/static/styles.css")
+        self.assertEqual(css_res.status_code, 200)
+        js_res = self.client.get("/static/app.js")
+        self.assertEqual(js_res.status_code, 200)
+
+        sync_res = self.client.post(
+            "/api/state/sync",
+            data=json.dumps(
+                {
+                    "units": [{"id": "unit-a", "name": "Unit A", "location": "Bay", "temperature": 2.0}],
+                    "items": [
+                        {
+                            "id": "sync-1",
+                            "name": "Bananas",
+                            "quantity": 12,
+                            "unit": "kg",
+                            "expiry": (date.today() + timedelta(days=8)).isoformat(),
+                            "temperature": 2.0,
+                            "unit_id": "unit-a",
+                        }
+                    ],
+                    "rescued": {"count": 2, "total_quantity": 40.0, "history": []},
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(sync_res.status_code, 200)
+        synced = sync_res.get_json()
+        self.assertEqual(synced["summary"]["safe_items_pct"], 100)
+        self.assertEqual(synced["summary"]["rescued"]["count"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()
